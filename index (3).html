@@ -1,0 +1,2124 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#5a7d4a" />
+  <title>GIS مشارکتی روستایی | Rural PGIS</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Vazirmatn Font -->
+  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" />
+
+  <style>
+    /* ========== متغیرهای رنگی و پایه ========== */
+    :root {
+      --olive: #5a7d4a;
+      --olive-dark: #3e5a32;
+      --olive-light: #8bb07a;
+      --earth: #a67c52;
+      --earth-light: #c9a87c;
+      --river: #4a7c8c;
+      --river-light: #7aadb8;
+      --cream: #f7f3eb;
+      --cream-dark: #ebe4d6;
+      --sand: #e8d9c0;
+      --text: #2c3a2a;
+      --text-muted: #6b7a68;
+      --white: #ffffff;
+      --danger: #c45c4a;
+      --warning: #d4a017;
+      --success: #4a8c5c;
+      --shadow: 0 4px 20px rgba(60, 80, 50, 0.12);
+      --shadow-soft: 0 2px 12px rgba(60, 80, 50, 0.08);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --nav-h: 64px;
+      --header-h: 56px;
+      --transition: 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --cream: #1e2a1c;
+      --cream-dark: #2a3828;
+      --sand: #324030;
+      --text: #e8f0e4;
+      --text-muted: #a0b098;
+      --white: #243022;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: 'Vazirmatn', system-ui, sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ========== لایه صفحات ========== */
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(12px);
+      transition: opacity var(--transition), transform var(--transition), visibility var(--transition);
+      z-index: 1;
+    }
+    .screen.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+      z-index: 10;
+    }
+
+    /* ========== هدر ========== */
+    .header {
+      height: var(--header-h);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      background: var(--white);
+      border-bottom: 1px solid var(--cream-dark);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .header h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .btn-icon {
+      width: 44px;
+      height: 44px;
+      border: none;
+      background: transparent;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text);
+      transition: background var(--transition);
+      flex-shrink: 0;
+    }
+    .btn-icon:active { background: var(--cream-dark); }
+    .btn-icon svg { width: 22px; height: 22px; }
+
+    /* ========== محتوا ========== */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: calc(var(--nav-h) + 20px);
+    }
+    .content.no-nav { padding-bottom: 24px; }
+
+    /* ========== کارت شیشه‌ای ========== */
+    .card {
+      background: var(--white);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-soft);
+      padding: 16px;
+      margin: 12px 16px;
+      border: 1px solid rgba(90, 125, 74, 0.08);
+      transition: transform var(--transition), box-shadow var(--transition);
+    }
+    .card:active { transform: scale(0.985); }
+
+    /* ========== دکمه‌ها ========== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 20px;
+      border: none;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition);
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-primary {
+      background: var(--olive);
+      color: #fff;
+    }
+    .btn-primary:active { background: var(--olive-dark); }
+    .btn-secondary {
+      background: var(--cream-dark);
+      color: var(--text);
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+    .btn-outline {
+      background: transparent;
+      border: 1.5px solid var(--olive);
+      color: var(--olive);
+    }
+    .btn-block { width: 100%; }
+    .btn:disabled { opacity: 0.5; pointer-events: none; }
+
+    /* Ripple */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.35);
+      transform: scale(0);
+      animation: ripple-anim 0.5s linear;
+      pointer-events: none;
+    }
+    @keyframes ripple-anim {
+      to { transform: scale(4); opacity: 0; }
+    }
+
+    /* ========== صفحه خوش‌آمدگویی ========== */
+    #screen-welcome {
+      background: linear-gradient(160deg, #5a7d4a 0%, #3e5a32 40%, #2a4030 100%);
+      color: #fff;
+      justify-content: center;
+      align-items: center;
+      padding: 32px 24px;
+      text-align: center;
+    }
+    .welcome-icon {
+      width: 88px;
+      height: 88px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 24px;
+      backdrop-filter: blur(8px);
+    }
+    .welcome-icon svg { width: 48px; height: 48px; }
+    #screen-welcome h1 {
+      font-size: 1.6rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    #screen-welcome p {
+      font-size: 0.95rem;
+      opacity: 0.85;
+      margin-bottom: 36px;
+      line-height: 1.6;
+    }
+    .role-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+      max-width: 340px;
+    }
+    .role-btn {
+      background: rgba(255,255,255,0.12);
+      border: 1.5px solid rgba(255,255,255,0.25);
+      color: #fff;
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: all var(--transition);
+      text-align: right;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .role-btn:active {
+      background: rgba(255,255,255,0.25);
+      transform: scale(0.98);
+    }
+    .role-btn svg { width: 28px; height: 28px; flex-shrink: 0; }
+    .role-btn span { display: block; font-size: 0.8rem; font-weight: 400; opacity: 0.8; margin-top: 2px; }
+
+    /* ========== لیست پروژه‌ها ========== */
+    .project-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .project-card .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .project-card h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-active { background: #e0f0d8; color: #3e5a32; }
+    .badge-planning { background: #e8e0f0; color: #5a4a7c; }
+    .badge-done { background: #d8e8f0; color: #2a5a7c; }
+    [data-theme="dark"] .badge-active { background: #3a5030; color: #a0d090; }
+    [data-theme="dark"] .badge-planning { background: #3a3050; color: #b0a0d0; }
+    [data-theme="dark"] .badge-done { background: #2a4050; color: #90c0d0; }
+
+    .progress-bar {
+      height: 6px;
+      background: var(--cream-dark);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--olive), var(--olive-light));
+      border-radius: 3px;
+      transition: width 0.6s ease;
+    }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* ========== نقشه ========== */
+    #map-container {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    .map-tools {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .map-tool-btn {
+      width: 44px;
+      height: 44px;
+      background: var(--white);
+      border: none;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .map-tool-btn.active {
+      background: var(--olive);
+      color: #fff;
+    }
+
+    /* ========== Bottom Sheet ========== */
+    .bottom-sheet {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--white);
+      border-radius: 20px 20px 0 0;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
+      z-index: 500;
+      max-height: 70vh;
+      transform: translateY(100%);
+      transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      flex-direction: column;
+    }
+    .bottom-sheet.open { transform: translateY(0); }
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      background: var(--cream-dark);
+      border-radius: 2px;
+      margin: 10px auto 6px;
+      flex-shrink: 0;
+    }
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 16px 12px;
+      border-bottom: 1px solid var(--cream-dark);
+      flex-shrink: 0;
+    }
+    .sheet-header h2 { font-size: 1.05rem; font-weight: 700; }
+    .sheet-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* ========== FAB ========== */
+    .fab {
+      position: absolute;
+      bottom: calc(var(--nav-h) + 16px);
+      left: 16px;
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--olive);
+      color: #fff;
+      border: none;
+      box-shadow: 0 6px 20px rgba(90, 125, 74, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 400;
+      transition: transform var(--transition), box-shadow var(--transition);
+    }
+    .fab:active { transform: scale(0.92); }
+    .fab svg { width: 26px; height: 26px; }
+
+    /* ========== Bottom Navigation ========== */
+    .bottom-nav {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: var(--nav-h);
+      background: var(--white);
+      border-top: 1px solid var(--cream-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      z-index: 300;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.7rem;
+      cursor: pointer;
+      padding: 8px 0;
+      transition: color var(--transition);
+    }
+    .nav-item.active { color: var(--olive); font-weight: 600; }
+    .nav-item svg { width: 24px; height: 24px; }
+
+    /* ========== فرم مشارکت ========== */
+    .form-group { margin-bottom: 18px; }
+    .form-label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      padding: 8px 14px;
+      border-radius: 20px;
+      border: 1.5px solid var(--cream-dark);
+      background: var(--cream);
+      font-family: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all var(--transition);
+      color: var(--text);
+    }
+    .chip.active {
+      background: var(--olive);
+      border-color: var(--olive);
+      color: #fff;
+    }
+    .stars {
+      display: flex;
+      gap: 6px;
+    }
+    .star-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+      color: var(--cream-dark);
+      transition: color var(--transition), transform var(--transition);
+    }
+    .star-btn.active { color: var(--warning); }
+    .star-btn:active { transform: scale(1.2); }
+    .star-btn svg { width: 28px; height: 28px; }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid var(--cream-dark);
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background: var(--cream);
+      color: var(--text);
+      resize: vertical;
+      min-height: 80px;
+      transition: border-color var(--transition);
+    }
+    textarea:focus, input[type="text"]:focus {
+      outline: none;
+      border-color: var(--olive);
+    }
+
+    /* ========== پیش‌نمایش عکس ========== */
+    .photo-preview {
+      width: 100%;
+      max-height: 160px;
+      object-fit: cover;
+      border-radius: 12px;
+      margin-top: 8px;
+      display: none;
+    }
+    .photo-preview.show { display: block; }
+
+    /* ========== Toast ========== */
+    .toast-container {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 90%;
+      max-width: 360px;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--text);
+      color: var(--cream);
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(-20px);
+      transition: all 0.3s ease;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .toast.success { background: var(--success); }
+    .toast.error { background: var(--danger); }
+
+    /* ========== Skeleton ========== */
+    .skeleton {
+      background: linear-gradient(90deg, var(--cream-dark) 25%, var(--sand) 50%, var(--cream-dark) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 8px;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ========== Empty State ========== */
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text-muted);
+    }
+    .empty-state svg {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 16px;
+      opacity: 0.4;
+    }
+    .empty-state p { font-size: 0.95rem; line-height: 1.6; }
+
+    /* ========== داشبورد ========== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 12px 16px;
+    }
+    .stat-card {
+      background: var(--white);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      box-shadow: var(--shadow-soft);
+      text-align: center;
+    }
+    .stat-card .num {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--olive);
+    }
+    .stat-card .lbl {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .chart-wrap {
+      padding: 8px 16px 16px;
+      background: var(--white);
+      margin: 0 16px 12px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-soft);
+    }
+    .chart-wrap h3 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      padding: 0 4px;
+    }
+    .chart-box { position: relative; height: 200px; }
+
+    /* ========== جدول مشارکت‌ها ========== */
+    .contrib-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--cream-dark);
+    }
+    .contrib-item:last-child { border-bottom: none; }
+    .contrib-item .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .contrib-item .title {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .status-badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .status-pending { background: #f0e8d0; color: #8a6a20; }
+    .status-approved { background: #d8f0d8; color: #2a6a2a; }
+    .status-rejected { background: #f0d8d8; color: #8a2a2a; }
+    [data-theme="dark"] .status-pending { background: #4a4030; color: #d0b060; }
+    [data-theme="dark"] .status-approved { background: #2a4a2a; color: #80d080; }
+    [data-theme="dark"] .status-rejected { background: #4a2a2a; color: #d08080; }
+
+    .action-btns {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .action-btns .btn {
+      min-height: 36px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    /* ========== فیلترها ========== */
+    .filters {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .filter-chip {
+      flex-shrink: 0;
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1.5px solid var(--cream-dark);
+      background: var(--white);
+      font-family: inherit;
+      font-size: 0.8rem;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+    .filter-chip.active {
+      background: var(--olive);
+      border-color: var(--olive);
+      color: #fff;
+    }
+
+    /* ========== راهنمای سریع ========== */
+    .guide-card {
+      background: linear-gradient(135deg, #e8f0e0, #d8e8d0);
+      border: 1px solid var(--olive-light);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin: 12px 16px;
+    }
+    [data-theme="dark"] .guide-card {
+      background: linear-gradient(135deg, #2a3828, #324030);
+    }
+    .guide-card h3 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: var(--olive-dark);
+    }
+    [data-theme="dark"] .guide-card h3 { color: var(--olive-light); }
+    .guide-card ul {
+      list-style: none;
+      padding: 0;
+    }
+    .guide-card li {
+      font-size: 0.85rem;
+      line-height: 1.7;
+      padding-right: 18px;
+      position: relative;
+      color: var(--text);
+    }
+    .guide-card li::before {
+      content: "←";
+      position: absolute;
+      right: 0;
+      color: var(--olive);
+      font-weight: 700;
+    }
+
+    /* ========== تنظیمات ========== */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--cream-dark);
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .toggle {
+      width: 48px;
+      height: 28px;
+      border-radius: 14px;
+      background: var(--cream-dark);
+      border: none;
+      cursor: pointer;
+      position: relative;
+      transition: background var(--transition);
+    }
+    .toggle.on { background: var(--olive); }
+    .toggle::after {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fff;
+      top: 3px;
+      right: 3px;
+      transition: transform var(--transition);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    }
+    .toggle.on::after { transform: translateX(-20px); }
+
+    /* ========== مارکرهای نقشه ========== */
+    .custom-marker {
+      background: var(--olive);
+      border: 2px solid #fff;
+      border-radius: 50%;
+      width: 16px;
+      height: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+
+    /* ========== رسم هندسه ========== */
+    .draw-hint {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      left: 60px;
+      background: var(--white);
+      padding: 10px 14px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      font-size: 0.85rem;
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+    .draw-hint.show { display: flex; }
+
+    /* ========== ریسپانسیو دسکتاپ ========== */
+    @media (min-width: 768px) {
+      .stats-grid { grid-template-columns: repeat(4, 1fr); }
+      .content { max-width: 900px; margin: 0 auto; }
+      .bottom-nav { max-width: 500px; left: 50%; transform: translateX(-50%); border-radius: 16px 16px 0 0; }
+      .fab { left: calc(50% - 250px + 16px); }
+      #map-container { border-radius: 0; }
+    }
+    @media (min-width: 1024px) {
+      .content { max-width: 1100px; }
+    }
+
+    /* Leaflet RTL fix */
+    .leaflet-control-zoom { left: 12px !important; right: auto !important; }
+    .leaflet-control-attribution { font-size: 9px !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- ========== صفحه خوش‌آمدگویی ========== -->
+  <div class="screen active" id="screen-welcome">
+    <div class="welcome-icon">
+      <svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 36 L24 12 L40 36 Z"/>
+        <circle cx="24" cy="28" r="4"/>
+        <path d="M12 36 Q24 28 36 36"/>
+      </svg>
+    </div>
+    <h1>GIS مشارکتی روستایی</h1>
+    <p>با مشارکت اهالی روستا، منابع طبیعی، زیرساخت و توسعه روستا را مدیریت کنیم</p>
+    <div class="role-grid">
+      <button class="role-btn" onclick="selectRole('citizen')" aria-label="ورود به عنوان اهالی روستا">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        <div>اهالی روستا<span>ثبت مشاهده و پیشنهاد روی نقشه</span></div>
+      </button>
+      <button class="role-btn" onclick="selectRole('dehyar')" aria-label="ورود به عنوان دهیار">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 L4 7v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V7l-8-5z"/><path d="M9 12l2 2 4-4"/></svg>
+        <div>دهیار / شورای روستا<span>تأیید یا رد مشارکت‌های اهالی</span></div>
+      </button>
+      <button class="role-btn" onclick="selectRole('expert')" aria-label="ورود به عنوان کارشناس">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+        <div>کارشناس (فرمانداری / جهاد)<span>داشبورد، تحلیل و خروجی داده</span></div>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========== صفحه اصلی (لیست پروژه‌ها) ========== -->
+  <div class="screen" id="screen-home">
+    <div class="header">
+      <button class="btn-icon" onclick="showScreen('welcome')" aria-label="بازگشت به انتخاب نقش">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 id="home-title">پروژه‌های روستا</h1>
+      <button class="btn-icon" onclick="showScreen('settings')" aria-label="تنظیمات">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg>
+      </button>
+    </div>
+    <div class="content" id="home-content">
+      <!-- راهنمای سریع -->
+      <div class="guide-card" id="guide-card">
+        <h3>راهنمای سریع</h3>
+        <ul>
+          <li>روی کارت پروژه بزن تا وارد نقشه شوی</li>
+          <li>دکمه سبز پایین صفحه را بزن تا مشارکت جدید ثبت کنی</li>
+          <li>روی نقشه بزن، نقطه‌ات همان لحظه ثبت می‌شود</li>
+          <li>از پایین صفحه می‌توانی نظرسنجی و بازخوردت را ببینی</li>
+        </ul>
+      </div>
+      <div id="projects-list"></div>
+    </div>
+    <nav class="bottom-nav" id="main-nav">
+      <button class="nav-item active" data-nav="home" onclick="navTo('home')" aria-label="پروژه‌ها">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
+        پروژه‌ها
+      </button>
+      <button class="nav-item" data-nav="survey" onclick="navTo('survey')" aria-label="نظرسنجی">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        نظرسنجی
+      </button>
+      <button class="nav-item" data-nav="feedback" onclick="navTo('feedback')" aria-label="بازخورد من">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        بازخورد
+      </button>
+      <button class="nav-item" data-nav="admin" onclick="navTo('admin')" id="nav-admin" style="display:none" aria-label="مدیریت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        مدیریت
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== صفحه پروژه (نقشه) ========== -->
+  <div class="screen" id="screen-project">
+    <div class="header">
+      <button class="btn-icon" onclick="backToHome()" aria-label="بازگشت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 id="project-title">پروژه</h1>
+      <button class="btn-icon" onclick="toggleLayers()" aria-label="لایه‌ها">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      </button>
+    </div>
+    <div id="map-container">
+      <div id="map"></div>
+      <div class="map-tools">
+        <button class="map-tool-btn" id="btn-locate" onclick="locateMe()" aria-label="موقعیت من">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        </button>
+      </div>
+      <div class="draw-hint" id="draw-hint">
+        <span id="draw-hint-text">روی نقشه کلیک کنید</span>
+        <button class="btn btn-primary" style="min-height:36px;padding:0 12px;font-size:0.8rem" onclick="finishDrawing()">پایان</button>
+      </div>
+      <button class="fab" id="fab-contribute" onclick="openContribute()" aria-label="ثبت مشارکت جدید">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <!-- Bottom Sheet اطلاعات پروژه -->
+    <div class="bottom-sheet" id="project-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="sheet-project-name">جزئیات</h2>
+        <button class="btn-icon" onclick="closeSheet('project-sheet')" aria-label="بستن">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body" id="project-sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- ========== صفحه ثبت مشارکت ========== -->
+  <div class="screen" id="screen-contribute">
+    <div class="header">
+      <button class="btn-icon" onclick="cancelContribute()" aria-label="انصراف">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+      <h1>ثبت مشارکت جدید</h1>
+      <div style="width:44px"></div>
+    </div>
+    <div class="content no-nav" style="padding:16px">
+      <div class="form-group">
+        <label class="form-label">نوع هندسه</label>
+        <div class="chips" id="geom-type-chips">
+          <button class="chip active" data-type="point" onclick="setGeomType('point')">نقطه</button>
+          <button class="chip" data-type="line" onclick="setGeomType('line')">خط</button>
+          <button class="chip" data-type="polygon" onclick="setGeomType('polygon')">چندضلعی</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">دسته روستایی</label>
+        <div class="chips" id="category-chips"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">اولویت</label>
+        <div class="stars" id="priority-stars">
+          <button class="star-btn" data-v="1" onclick="setPriority(1)" aria-label="اولویت ۱"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
+          <button class="star-btn" data-v="2" onclick="setPriority(2)" aria-label="اولویت ۲"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
+          <button class="star-btn" data-v="3" onclick="setPriority(3)" aria-label="اولویت ۳"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
+          <button class="star-btn" data-v="4" onclick="setPriority(4)" aria-label="اولویت ۴"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
+          <button class="star-btn" data-v="5" onclick="setPriority(5)" aria-label="اولویت ۵"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">توضیح کوتاه</label>
+        <textarea id="contrib-desc" placeholder="مثلاً: چشمه خشک شده، نیاز به لایروبی..." maxlength="300"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">عکس (اختیاری)</label>
+        <input type="file" id="photo-input" accept="image/*" style="display:none" onchange="handlePhoto(event)" />
+        <button class="btn btn-secondary btn-block" onclick="document.getElementById('photo-input').click()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          انتخاب عکس
+        </button>
+        <img id="photo-preview" class="photo-preview" alt="پیش‌نمایش" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">موقعیت روی نقشه</label>
+        <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:8px" id="geom-status">هنوز موقعیتی انتخاب نشده. پس از ذخیره، روی نقشه کلیک کنید.</p>
+        <button class="btn btn-outline btn-block" id="btn-pick-location" onclick="startPickingLocation()">انتخاب موقعیت روی نقشه</button>
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-save-contrib" onclick="saveContribution()" disabled style="margin-top:8px">ثبت مشارکت</button>
+    </div>
+  </div>
+
+  <!-- ========== صفحه نظرسنجی ========== -->
+  <div class="screen" id="screen-survey">
+    <div class="header">
+      <button class="btn-icon" onclick="navTo('home')" aria-label="بازگشت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1>نظرسنجی روستایی</h1>
+      <div style="width:44px"></div>
+    </div>
+    <div class="content" id="survey-content">
+      <div class="card">
+        <h3 style="font-size:1rem;margin-bottom:12px" id="survey-question">اولویت امسال شورای روستا کدام باشد؟</h3>
+        <div id="survey-options" style="display:flex;flex-direction:column;gap:10px"></div>
+      </div>
+      <div class="chart-wrap" style="margin-top:8px">
+        <h3>نتایج لحظه‌ای</h3>
+        <div class="chart-box"><canvas id="survey-chart"></canvas></div>
+      </div>
+    </div>
+    <nav class="bottom-nav">
+      <button class="nav-item" data-nav="home" onclick="navTo('home')" aria-label="پروژه‌ها">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
+        پروژه‌ها
+      </button>
+      <button class="nav-item active" data-nav="survey" onclick="navTo('survey')" aria-label="نظرسنجی">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        نظرسنجی
+      </button>
+      <button class="nav-item" data-nav="feedback" onclick="navTo('feedback')" aria-label="بازخورد من">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        بازخورد
+      </button>
+      <button class="nav-item" data-nav="admin" onclick="navTo('admin')" id="nav-admin-s" style="display:none" aria-label="مدیریت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        مدیریت
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== صفحه بازخورد ========== -->
+  <div class="screen" id="screen-feedback">
+    <div class="header">
+      <button class="btn-icon" onclick="navTo('home')" aria-label="بازگشت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1>بازخورد من</h1>
+      <div style="width:44px"></div>
+    </div>
+    <div class="content" id="feedback-content">
+      <div id="feedback-list"></div>
+    </div>
+    <nav class="bottom-nav">
+      <button class="nav-item" data-nav="home" onclick="navTo('home')" aria-label="پروژه‌ها">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
+        پروژه‌ها
+      </button>
+      <button class="nav-item" data-nav="survey" onclick="navTo('survey')" aria-label="نظرسنجی">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        نظرسنجی
+      </button>
+      <button class="nav-item active" data-nav="feedback" onclick="navTo('feedback')" aria-label="بازخورد من">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        بازخورد
+      </button>
+      <button class="nav-item" data-nav="admin" onclick="navTo('admin')" id="nav-admin-f" style="display:none" aria-label="مدیریت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        مدیریت
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== صفحه مدیریت (داشبورد) ========== -->
+  <div class="screen" id="screen-admin">
+    <div class="header">
+      <button class="btn-icon" onclick="navTo('home')" aria-label="بازگشت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1>پنل مدیریت</h1>
+      <button class="btn-icon" onclick="exportData('json')" aria-label="خروجی JSON">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      </button>
+    </div>
+    <div class="content" id="admin-content">
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="chart-wrap">
+        <h3>وضعیت مشارکت‌ها</h3>
+        <div class="chart-box"><canvas id="chart-status"></canvas></div>
+      </div>
+      <div class="chart-wrap">
+        <h3>دسته‌بندی روستایی</h3>
+        <div class="chart-box"><canvas id="chart-category"></canvas></div>
+      </div>
+      <div class="chart-wrap">
+        <h3>روند روزانه (۷ روز اخیر)</h3>
+        <div class="chart-box"><canvas id="chart-trend"></canvas></div>
+      </div>
+      <div class="filters" id="admin-filters">
+        <button class="filter-chip active" data-f="all" onclick="filterAdmin('all')">همه</button>
+        <button class="filter-chip" data-f="pending" onclick="filterAdmin('pending')">در انتظار</button>
+        <button class="filter-chip" data-f="approved" onclick="filterAdmin('approved')">تأییدشده</button>
+        <button class="filter-chip" data-f="rejected" onclick="filterAdmin('rejected')">ردشده</button>
+      </div>
+      <div class="card" style="margin-top:0">
+        <h3 style="font-size:0.95rem;margin-bottom:8px">لیست مشارکت‌ها</h3>
+        <div id="admin-contrib-list"></div>
+      </div>
+      <div style="padding:12px 16px 24px;display:flex;gap:10px">
+        <button class="btn btn-secondary btn-block" onclick="exportData('csv')">خروجی CSV</button>
+        <button class="btn btn-outline btn-block" onclick="exportData('json')">خروجی JSON</button>
+      </div>
+    </div>
+    <nav class="bottom-nav">
+      <button class="nav-item" data-nav="home" onclick="navTo('home')" aria-label="پروژه‌ها">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M9 22V12h6v10"/></svg>
+        پروژه‌ها
+      </button>
+      <button class="nav-item" data-nav="survey" onclick="navTo('survey')" aria-label="نظرسنجی">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        نظرسنجی
+      </button>
+      <button class="nav-item" data-nav="feedback" onclick="navTo('feedback')" aria-label="بازخورد من">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        بازخورد
+      </button>
+      <button class="nav-item active" data-nav="admin" onclick="navTo('admin')" aria-label="مدیریت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        مدیریت
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== صفحه تنظیمات ========== -->
+  <div class="screen" id="screen-settings">
+    <div class="header">
+      <button class="btn-icon" onclick="showScreen('home')" aria-label="بازگشت">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1>تنظیمات</h1>
+      <div style="width:44px"></div>
+    </div>
+    <div class="content no-nav">
+      <div class="card">
+        <div class="setting-row">
+          <span>تم تاریک</span>
+          <button class="toggle" id="theme-toggle" onclick="toggleTheme()" aria-label="تغییر تم"></button>
+        </div>
+        <div class="setting-row">
+          <span>نمایش راهنمای سریع</span>
+          <button class="toggle on" id="guide-toggle" onclick="toggleGuide()" aria-label="نمایش راهنما"></button>
+        </div>
+      </div>
+      <div class="card">
+        <button class="btn btn-secondary btn-block" onclick="resetSeedData()" style="margin-bottom:10px">بازنشانی داده‌های نمونه</button>
+        <button class="btn btn-danger btn-block" onclick="clearAllData()">پاک‌سازی کامل داده‌ها</button>
+      </div>
+      <div class="card" style="text-align:center;color:var(--text-muted);font-size:0.85rem">
+        <p>GIS مشارکتی روستایی · نسخه ۱.۰</p>
+        <p style="margin-top:4px">پروتوتایپ آموزشی · داده در localStorage ذخیره می‌شود</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+       GIS مشارکتی روستایی — Rural PGIS Prototype
+       تمام منطق در Vanilla JS + Leaflet + Chart.js
+       ============================================================ */
+
+    // ---------- کلید ذخیره‌سازی ----------
+    const STORAGE_KEY = 'rural_pgis_prototype_v1';
+
+    // ---------- حالت برنامه ----------
+    let state = {
+      role: null,           // citizen | dehyar | expert
+      currentProjectId: null,
+      projects: [],
+      contributions: [],
+      surveys: [],
+      surveyVotes: {},
+      theme: 'light',
+      showGuide: true
+    };
+
+    // ---------- متغیرهای نقشه و رسم ----------
+    let map = null;
+    let markersLayer = null;
+    let drawLayer = null;
+    let drawingPoints = [];
+    let currentGeomType = 'point';
+    let isPickingLocation = false;
+    let pendingGeometry = null;
+    let formCategory = '';
+    let formPriority = 3;
+    let formPhoto = null;
+    let adminFilter = 'all';
+    let charts = {};
+
+    // ---------- دسته‌بندی‌های روستایی ----------
+    const CATEGORIES = [
+      { id: 'water', label: 'آب و چشمه' },
+      { id: 'soil', label: 'خاک و فرسایش' },
+      { id: 'road', label: 'راه و دسترسی' },
+      { id: 'waste', label: 'پسماند' },
+      { id: 'light', label: 'روشنایی' },
+      { id: 'heritage', label: 'میراث و گردشگری' },
+      { id: 'other', label: 'سایر' }
+    ];
+
+    // ---------- داده‌های اولیه (Seed) ----------
+    function createSeedData() {
+      const now = Date.now();
+      const day = 86400000;
+      // مختصات تقریبی روستای فرضی حوالی کاشان (نطنز / ابیانه)
+      const center = [33.58, 51.72];
+
+      const projects = [
+        {
+          id: 'p1',
+          title: 'مدیریت آب روستا',
+          description: 'ثبت چشمه‌ها، قنات‌ها، نقاط آب‌گرفتگی و کیفیت آب شرب. پیشنهاد لایروبی جوی‌ها و ترمیم کانال‌ها.',
+          status: 'active',
+          progress: 42,
+          category: 'آب',
+          center: [33.582, 51.718],
+          zoom: 15
+        },
+        {
+          id: 'p2',
+          title: 'حفاظت از اراضی کشاورزی',
+          description: 'ثبت نقاط فرسایش خاک، تصرف غیرمجاز و پیشنهاد احداث بند خاکی و تراس‌بندی.',
+          status: 'active',
+          progress: 28,
+          category: 'کشاورزی',
+          center: [33.579, 51.725],
+          zoom: 15
+        },
+        {
+          id: 'p3',
+          title: 'زیرساخت و خدمات روستا',
+          description: 'ثبت نیاز به آسفالت، روشنایی، پل روستایی، ایستگاه زباله و مسیر دسترسی.',
+          status: 'planning',
+          progress: 15,
+          category: 'زیرساخت',
+          center: [33.585, 51.715],
+          zoom: 15
+        },
+        {
+          id: 'p4',
+          title: 'گردشگری روستایی و میراث',
+          description: 'ثبت نقاط دارای ارزش طبیعی، باغ‌های قدیمی، بناهای تاریخی و پیشنهاد اقامتگاه بوم‌گردی.',
+          status: 'active',
+          progress: 55,
+          category: 'گردشگری',
+          center: [33.576, 51.730],
+          zoom: 14
+        }
+      ];
+
+      const contributions = [
+        {
+          id: 'c1', projectId: 'p1', type: 'point',
+          geometry: { type: 'Point', coordinates: [51.717, 33.583] },
+          category: 'water', priority: 5,
+          description: 'چشمه پایین‌دست روستا تقریباً خشک شده.',
+          media: null, status: 'approved',
+          createdAt: now - 2 * day, authorRole: 'citizen', authorName: 'علی رضایی'
+        },
+        {
+          id: 'c2', projectId: 'p1', type: 'point',
+          geometry: { type: 'Point', coordinates: [51.720, 33.580] },
+          category: 'water', priority: 4,
+          description: 'جوی اصلی نیاز به لایروبی دارد.',
+          media: null, status: 'pending',
+          createdAt: now - 1 * day, authorRole: 'citizen', authorName: 'مریم احمدی'
+        },
+        {
+          id: 'c3', projectId: 'p2', type: 'point',
+          geometry: { type: 'Point', coordinates: [51.726, 33.578] },
+          category: 'soil', priority: 5,
+          description: 'فرسایش شدید در حاشیه زمین کشاورزی شمالی.',
+          media: null, status: 'approved',
+          createdAt: now - 3 * day, authorRole: 'citizen', authorName: 'حسین محمدی'
+        },
+        {
+          id: 'c4', projectId: 'p3', type: 'point',
+          geometry: { type: 'Point', coordinates: [51.714, 33.586] },
+          category: 'road', priority: 3,
+          description: 'جاده فرعی به باغ‌ها آسفالت ندارد.',
+          media: null, status: 'pending',
+          createdAt: now - 0.5 * day, authorRole: 'citizen', authorName: 'زهرا کریمی'
+        },
+        {
+          id: 'c5', projectId: 'p4', type: 'point',
+          geometry: { type: 'Point', coordinates: [51.732, 33.575] },
+          category: 'heritage', priority: 4,
+          description: 'باغ قدیمی با درختان کهنسال — مناسب مسیر پیاده‌روی.',
+          media: null, status: 'approved',
+          createdAt: now - 4 * day, authorRole: 'citizen', authorName: 'رضا نوری'
+        },
+        {
+          id: 'c6', projectId: 'p3', type: 'point',
+          geometry: { type: 'Point', coordinates: [51.716, 33.584] },
+          category: 'light', priority: 3,
+          description: 'نیاز به چراغ خیابانی در کوچه اصلی.',
+          media: null, status: 'rejected',
+          createdAt: now - 5 * day, authorRole: 'citizen', authorName: 'فاطمه حسینی'
+        }
+      ];
+
+      const surveys = [{
+        id: 's1',
+        question: 'اولویت امسال شورای روستا کدام باشد؟',
+        options: [
+          { id: 'o1', label: 'لایروبی و مدیریت آب' },
+          { id: 'o2', label: 'آسفالت و راه‌های روستایی' },
+          { id: 'o3', label: 'حفاظت از اراضی کشاورزی' },
+          { id: 'o4', label: 'توسعه گردشگری روستایی' }
+        ]
+      }];
+
+      const surveyVotes = { o1: 12, o2: 8, o3: 15, o4: 6 };
+
+      return { projects, contributions, surveys, surveyVotes };
+    }
+
+    // ---------- ذخیره و بارگذاری ----------
+    function saveState() {
+      const toSave = {
+        projects: state.projects,
+        contributions: state.contributions,
+        surveys: state.surveys,
+        surveyVotes: state.surveyVotes,
+        theme: state.theme,
+        showGuide: state.showGuide
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          state.projects = data.projects || [];
+          state.contributions = data.contributions || [];
+          state.surveys = data.surveys || [];
+          state.surveyVotes = data.surveyVotes || {};
+          state.theme = data.theme || 'light';
+          state.showGuide = data.showGuide !== false;
+          return true;
+        }
+      } catch (e) {
+        console.warn('خطا در بارگذاری داده:', e);
+      }
+      return false;
+    }
+
+    function initData() {
+      if (!loadState() || state.projects.length === 0) {
+        const seed = createSeedData();
+        state.projects = seed.projects;
+        state.contributions = seed.contributions;
+        state.surveys = seed.surveys;
+        state.surveyVotes = seed.surveyVotes;
+        saveState();
+      }
+      applyTheme();
+    }
+
+    // ---------- تم ----------
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', state.theme);
+      const toggle = document.getElementById('theme-toggle');
+      if (toggle) toggle.classList.toggle('on', state.theme === 'dark');
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'light' ? 'dark' : 'light';
+      applyTheme();
+      saveState();
+      showToast('تم تغییر کرد', 'success');
+    }
+
+    function toggleGuide() {
+      state.showGuide = !state.showGuide;
+      const toggle = document.getElementById('guide-toggle');
+      if (toggle) toggle.classList.toggle('on', state.showGuide);
+      const card = document.getElementById('guide-card');
+      if (card) card.style.display = state.showGuide ? 'block' : 'none';
+      saveState();
+    }
+
+    // ---------- Toast ----------
+    function showToast(msg, type = '') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast ' + type;
+      el.textContent = msg;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      setTimeout(() => {
+        el.classList.remove('show');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // ---------- Ripple ----------
+    document.addEventListener('click', function (e) {
+      const btn = e.target.closest('.btn, .role-btn, .fab');
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      const size = Math.max(rect.width, rect.height);
+      ripple.style.width = ripple.style.height = size + 'px';
+      ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
+      ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+      btn.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 500);
+    });
+
+    // ---------- مدیریت صفحات ----------
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const screen = document.getElementById('screen-' + id);
+      if (screen) screen.classList.add('active');
+    }
+
+    function selectRole(role) {
+      state.role = role;
+      // نمایش/مخفی کردن تب مدیریت
+      const showAdmin = role === 'dehyar' || role === 'expert';
+      ['nav-admin', 'nav-admin-s', 'nav-admin-f'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = showAdmin ? 'flex' : 'none';
+      });
+      const titles = {
+        citizen: 'پروژه‌های روستا (اهالی)',
+        dehyar: 'پروژه‌های روستا (دهیار)',
+        expert: 'پروژه‌های روستا (کارشناس)'
+      };
+      document.getElementById('home-title').textContent = titles[role] || 'پروژه‌ها';
+      renderProjects();
+      showScreen('home');
+      showToast('خوش آمدید!', 'success');
+    }
+
+    function navTo(page) {
+      if (page === 'home') {
+        renderProjects();
+        showScreen('home');
+      } else if (page === 'survey') {
+        renderSurvey();
+        showScreen('survey');
+      } else if (page === 'feedback') {
+        renderFeedback();
+        showScreen('feedback');
+      } else if (page === 'admin') {
+        if (state.role !== 'dehyar' && state.role !== 'expert') {
+          showToast('دسترسی فقط برای دهیار و کارشناس', 'error');
+          return;
+        }
+        renderAdmin();
+        showScreen('admin');
+      }
+      // به‌روزرسانی active nav
+      document.querySelectorAll('.nav-item').forEach(n => {
+        n.classList.toggle('active', n.dataset.nav === page);
+      });
+    }
+
+    function backToHome() {
+      if (map) {
+        map.remove();
+        map = null;
+      }
+      isPickingLocation = false;
+      pendingGeometry = null;
+      drawingPoints = [];
+      renderProjects();
+      showScreen('home');
+    }
+
+    // ---------- رندر پروژه‌ها ----------
+    function renderProjects() {
+      const list = document.getElementById('projects-list');
+      const guide = document.getElementById('guide-card');
+      if (guide) guide.style.display = state.showGuide ? 'block' : 'none';
+
+      if (!state.projects.length) {
+        list.innerHTML = `<div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          <p>هنوز پروژه‌ای تعریف نشده است.</p>
+        </div>`;
+        return;
+      }
+
+      const statusMap = {
+        active: { label: 'فعال', cls: 'badge-active' },
+        planning: { label: 'در حال برنامه‌ریزی', cls: 'badge-planning' },
+        done: { label: 'تکمیل‌شده', cls: 'badge-done' }
+      };
+
+      list.innerHTML = state.projects.map(p => {
+        const st = statusMap[p.status] || statusMap.active;
+        const count = state.contributions.filter(c => c.projectId === p.id).length;
+        return `
+          <div class="card project-card" onclick="openProject('${p.id}')" role="button" tabindex="0">
+            <div class="top">
+              <h3>${p.title}</h3>
+              <span class="badge ${st.cls}">${st.label}</span>
+            </div>
+            <p style="font-size:0.85rem;color:var(--text-muted);line-height:1.5">${p.description.substring(0, 90)}...</p>
+            <div class="progress-bar"><div class="progress-fill" style="width:${p.progress}%"></div></div>
+            <div class="meta-row">
+              <span>${p.progress}٪ پیشرفت</span>
+              <span>${count} مشارکت</span>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ---------- باز کردن پروژه و نقشه ----------
+    function openProject(id) {
+      state.currentProjectId = id;
+      const project = state.projects.find(p => p.id === id);
+      if (!project) return;
+      document.getElementById('project-title').textContent = project.title;
+      showScreen('project');
+      // کمی تأخیر برای رندر DOM
+      setTimeout(() => initMap(project), 50);
+    }
+
+    function initMap(project) {
+      if (map) {
+        map.remove();
+        map = null;
+      }
+      map = L.map('map', {
+        zoomControl: true,
+        attributionControl: true
+      }).setView(project.center, project.zoom || 15);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap',
+        maxZoom: 19
+      }).addTo(map);
+
+      markersLayer = L.layerGroup().addTo(map);
+      drawLayer = L.layerGroup().addTo(map);
+
+      // نمایش مشارکت‌های موجود
+      renderMapContributions(project.id);
+
+      // کلیک روی نقشه
+      map.on('click', onMapClick);
+
+      // Bottom sheet اطلاعات
+      document.getElementById('sheet-project-name').textContent = project.title;
+      document.getElementById('project-sheet-body').innerHTML = `
+        <p style="font-size:0.9rem;line-height:1.7;margin-bottom:12px">${project.description}</p>
+        <div class="meta-row" style="margin-bottom:8px">
+          <span>دسته‌بندی: ${project.category}</span>
+          <span>پیشرفت: ${project.progress}٪</span>
+        </div>
+        <div class="progress-bar" style="margin-bottom:16px"><div class="progress-fill" style="width:${project.progress}%"></div></div>
+        <button class="btn btn-primary btn-block" onclick="closeSheet('project-sheet'); openContribute()">ثبت مشارکت جدید</button>
+      `;
+      // باز کردن sheet به‌صورت پیش‌فرض کمی
+      setTimeout(() => openSheet('project-sheet'), 300);
+    }
+
+    function renderMapContributions(projectId) {
+      if (!markersLayer) return;
+      markersLayer.clearLayers();
+      const items = state.contributions.filter(c => c.projectId === projectId);
+      items.forEach(c => {
+        if (!c.geometry || !c.geometry.coordinates) return;
+        const coords = c.geometry.coordinates;
+        // GeoJSON: [lng, lat] → Leaflet: [lat, lng]
+        if (c.type === 'point') {
+          const latlng = [coords[1], coords[0]];
+          const color = c.status === 'approved' ? '#4a8c5c' : c.status === 'rejected' ? '#c45c4a' : '#d4a017';
+          const marker = L.circleMarker(latlng, {
+            radius: 9,
+            fillColor: color,
+            color: '#fff',
+            weight: 2,
+            fillOpacity: 0.9
+          });
+          marker.bindPopup(`
+            <div style="font-family:Vazirmatn,sans-serif;text-align:right;min-width:140px">
+              <strong>${CATEGORIES.find(x => x.id === c.category)?.label || c.category}</strong><br/>
+              <small>${c.description || 'بدون توضیح'}</small><br/>
+              <small style="color:#666">${c.authorName} · ${statusLabel(c.status)}</small>
+            </div>
+          `);
+          markersLayer.addLayer(marker);
+        } else if (c.type === 'line' && Array.isArray(coords[0])) {
+          const latlngs = coords.map(pt => [pt[1], pt[0]]);
+          const poly = L.polyline(latlngs, { color: '#5a7d4a', weight: 4 });
+          poly.bindPopup(c.description || 'خط');
+          markersLayer.addLayer(poly);
+        } else if (c.type === 'polygon' && Array.isArray(coords[0])) {
+          const latlngs = coords[0].map(pt => [pt[1], pt[0]]);
+          const poly = L.polygon(latlngs, { color: '#5a7d4a', fillOpacity: 0.25, weight: 2 });
+          poly.bindPopup(c.description || 'چندضلعی');
+          markersLayer.addLayer(poly);
+        }
+      });
+    }
+
+    function statusLabel(s) {
+      return { pending: 'در انتظار', approved: 'تأییدشده', rejected: 'ردشده' }[s] || s;
+    }
+
+    // ---------- رسم روی نقشه ----------
+    function onMapClick(e) {
+      if (!isPickingLocation) return;
+      const { lat, lng } = e.latlng;
+
+      if (currentGeomType === 'point') {
+        pendingGeometry = { type: 'Point', coordinates: [lng, lat] };
+        drawLayer.clearLayers();
+        L.circleMarker([lat, lng], {
+          radius: 10, fillColor: '#5a7d4a', color: '#fff', weight: 2, fillOpacity: 0.9
+        }).addTo(drawLayer);
+        document.getElementById('geom-status').textContent = `نقطه انتخاب شد: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        document.getElementById('btn-save-contrib').disabled = false;
+        document.getElementById('draw-hint').classList.remove('show');
+        isPickingLocation = false;
+        showToast('موقعیت ثبت شد. ذخیره کنید.', 'success');
+      } else {
+        // خط یا چندضلعی
+        drawingPoints.push([lat, lng]);
+        drawLayer.clearLayers();
+        if (currentGeomType === 'line') {
+          L.polyline(drawingPoints, { color: '#5a7d4a', weight: 4 }).addTo(drawLayer);
+          drawingPoints.forEach(pt => L.circleMarker(pt, { radius: 5, fillColor: '#5a7d4a', color: '#fff', weight: 1 }).addTo(drawLayer));
+        } else {
+          if (drawingPoints.length >= 3) {
+            L.polygon(drawingPoints, { color: '#5a7d4a', fillOpacity: 0.25 }).addTo(drawLayer);
+          } else {
+            L.polyline(drawingPoints, { color: '#5a7d4a', weight: 3, dashArray: '6 4' }).addTo(drawLayer);
+          }
+          drawingPoints.forEach(pt => L.circleMarker(pt, { radius: 5, fillColor: '#5a7d4a', color: '#fff', weight: 1 }).addTo(drawLayer));
+        }
+        document.getElementById('draw-hint-text').textContent = `${drawingPoints.length} نقطه — برای پایان دکمه را بزنید`;
+      }
+    }
+
+    function finishDrawing() {
+      if (drawingPoints.length < 2 && currentGeomType === 'line') {
+        showToast('حداقل ۲ نقطه برای خط لازم است', 'error');
+        return;
+      }
+      if (drawingPoints.length < 3 && currentGeomType === 'polygon') {
+        showToast('حداقل ۳ نقطه برای چندضلعی لازم است', 'error');
+        return;
+      }
+      if (currentGeomType === 'line') {
+        pendingGeometry = {
+          type: 'LineString',
+          coordinates: drawingPoints.map(pt => [pt[1], pt[0]])
+        };
+      } else {
+        const ring = drawingPoints.map(pt => [pt[1], pt[0]]);
+        // بستن حلقه
+        if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) {
+          ring.push([...ring[0]]);
+        }
+        pendingGeometry = {
+          type: 'Polygon',
+          coordinates: [ring]
+        };
+      }
+      document.getElementById('geom-status').textContent = `${currentGeomType === 'line' ? 'خط' : 'چندضلعی'} با ${drawingPoints.length} نقطه ثبت شد.`;
+      document.getElementById('btn-save-contrib').disabled = false;
+      document.getElementById('draw-hint').classList.remove('show');
+      isPickingLocation = false;
+      showToast('هندسه ثبت شد. ذخیره کنید.', 'success');
+    }
+
+    function locateMe() {
+      if (!map) return;
+      map.locate({ setView: true, maxZoom: 16 });
+      showToast('در حال یافتن موقعیت...', '');
+    }
+
+    // ---------- Bottom Sheet ----------
+    function openSheet(id) {
+      document.getElementById(id)?.classList.add('open');
+    }
+    function closeSheet(id) {
+      document.getElementById(id)?.classList.remove('open');
+    }
+    function toggleLayers() {
+      const sheet = document.getElementById('project-sheet');
+      if (sheet.classList.contains('open')) closeSheet('project-sheet');
+      else openSheet('project-sheet');
+    }
+
+    // ---------- فرم مشارکت ----------
+    function openContribute() {
+      if (!state.currentProjectId) return;
+      // ریست فرم
+      currentGeomType = 'point';
+      formCategory = '';
+      formPriority = 3;
+      formPhoto = null;
+      pendingGeometry = null;
+      drawingPoints = [];
+      isPickingLocation = false;
+      document.getElementById('contrib-desc').value = '';
+      document.getElementById('photo-preview').classList.remove('show');
+      document.getElementById('photo-preview').src = '';
+      document.getElementById('geom-status').textContent = 'هنوز موقعیتی انتخاب نشده.';
+      document.getElementById('btn-save-contrib').disabled = true;
+      document.getElementById('draw-hint').classList.remove('show');
+
+      // چیپ‌های نوع هندسه
+      document.querySelectorAll('#geom-type-chips .chip').forEach(c => {
+        c.classList.toggle('active', c.dataset.type === 'point');
+      });
+
+      // چیپ‌های دسته
+      const catContainer = document.getElementById('category-chips');
+      catContainer.innerHTML = CATEGORIES.map(c =>
+        `<button class="chip" data-id="${c.id}" onclick="setCategory('${c.id}')">${c.label}</button>`
+      ).join('');
+
+      // ستاره‌ها
+      setPriority(3);
+
+      closeSheet('project-sheet');
+      showScreen('contribute');
+    }
+
+    function cancelContribute() {
+      isPickingLocation = false;
+      if (drawLayer) drawLayer.clearLayers();
+      document.getElementById('draw-hint').classList.remove('show');
+      showScreen('project');
+    }
+
+    function setGeomType(type) {
+      currentGeomType = type;
+      document.querySelectorAll('#geom-type-chips .chip').forEach(c => {
+        c.classList.toggle('active', c.dataset.type === type);
+      });
+      pendingGeometry = null;
+      drawingPoints = [];
+      if (drawLayer) drawLayer.clearLayers();
+      document.getElementById('btn-save-contrib').disabled = true;
+      document.getElementById('geom-status').textContent = 'هنوز موقعیتی انتخاب نشده.';
+    }
+
+    function setCategory(id) {
+      formCategory = id;
+      document.querySelectorAll('#category-chips .chip').forEach(c => {
+        c.classList.toggle('active', c.dataset.id === id);
+      });
+    }
+
+    function setPriority(v) {
+      formPriority = v;
+      document.querySelectorAll('#priority-stars .star-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.v) <= v);
+      });
+    }
+
+    function handlePhoto(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 1.5 * 1024 * 1024) {
+        showToast('حجم عکس نباید بیشتر از ۱.۵ مگابایت باشد', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        formPhoto = ev.target.result;
+        const img = document.getElementById('photo-preview');
+        img.src = formPhoto;
+        img.classList.add('show');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function startPickingLocation() {
+      showScreen('project');
+      isPickingLocation = true;
+      drawingPoints = [];
+      pendingGeometry = null;
+      if (drawLayer) drawLayer.clearLayers();
+      if (currentGeomType === 'point') {
+        document.getElementById('draw-hint-text').textContent = 'روی نقشه کلیک کنید تا نقطه ثبت شود';
+        document.getElementById('draw-hint').classList.add('show');
+        // مخفی کردن دکمه پایان برای نقطه
+        document.querySelector('#draw-hint .btn').style.display = 'none';
+      } else {
+        document.getElementById('draw-hint-text').textContent = 'کلیک‌های متوالی روی نقشه — سپس پایان';
+        document.getElementById('draw-hint').classList.add('show');
+        document.querySelector('#draw-hint .btn').style.display = 'inline-flex';
+      }
+      showToast('موقعیت را روی نقشه انتخاب کنید', '');
+    }
+
+    function saveContribution() {
+      if (!pendingGeometry) {
+        showToast('ابتدا موقعیت را روی نقشه انتخاب کنید', 'error');
+        return;
+      }
+      if (!formCategory) {
+        showToast('دسته روستایی را انتخاب کنید', 'error');
+        return;
+      }
+      const desc = document.getElementById('contrib-desc').value.trim();
+      const names = {
+        citizen: ['علی رضایی', 'مریم احمدی', 'حسین محمدی', 'زهرا کریمی', 'رضا نوری', 'فاطمه حسینی'],
+        dehyar: ['دهیار روستا'],
+        expert: ['کارشناس فرمانداری']
+      };
+      const nameList = names[state.role] || names.citizen;
+      const authorName = nameList[Math.floor(Math.random() * nameList.length)];
+
+      const contrib = {
+        id: 'c' + Date.now(),
+        projectId: state.currentProjectId,
+        type: currentGeomType,
+        geometry: pendingGeometry,
+        category: formCategory,
+        priority: formPriority,
+        description: desc || 'بدون توضیح',
+        media: formPhoto,
+        status: 'pending',
+        createdAt: Date.now(),
+        authorRole: state.role,
+        authorName: authorName
+      };
+
+      state.contributions.push(contrib);
+      saveState();
+
+      // به‌روزرسانی نقشه
+      if (drawLayer) drawLayer.clearLayers();
+      renderMapContributions(state.currentProjectId);
+
+      showScreen('project');
+      isPickingLocation = false;
+      document.getElementById('draw-hint').classList.remove('show');
+      showToast('مشارکت با موفقیت ثبت شد!', 'success');
+    }
+
+    // ---------- نظرسنجی ----------
+    let surveyChart = null;
+
+    function renderSurvey() {
+      const survey = state.surveys[0];
+      if (!survey) return;
+      document.getElementById('survey-question').textContent = survey.question;
+      const opts = document.getElementById('survey-options');
+      opts.innerHTML = survey.options.map(o => `
+        <button class="btn btn-secondary btn-block" onclick="voteSurvey('${o.id}')" style="justify-content:space-between">
+          <span>${o.label}</span>
+          <span style="font-weight:700;color:var(--olive)">${state.surveyVotes[o.id] || 0} رأی</span>
+        </button>
+      `).join('');
+      updateSurveyChart();
+    }
+
+    function voteSurvey(optionId) {
+      state.surveyVotes[optionId] = (state.surveyVotes[optionId] || 0) + 1;
+      saveState();
+      renderSurvey();
+      showToast('رأی شما ثبت شد', 'success');
+    }
+
+    function updateSurveyChart() {
+      const survey = state.surveys[0];
+      if (!survey) return;
+      const labels = survey.options.map(o => o.label);
+      const data = survey.options.map(o => state.surveyVotes[o.id] || 0);
+      const ctx = document.getElementById('survey-chart');
+      if (surveyChart) surveyChart.destroy();
+      surveyChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data,
+            backgroundColor: ['#5a7d4a', '#4a7c8c', '#a67c52', '#8bb07a'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { font: { family: 'Vazirmatn', size: 11 } } }
+          }
+        }
+      });
+    }
+
+    // ---------- بازخورد ----------
+    function renderFeedback() {
+      const list = document.getElementById('feedback-list');
+      // برای سادگی همه مشارکت‌ها را نشان می‌دهیم (در واقعیت بر اساس کاربر فیلتر می‌شود)
+      const items = [...state.contributions].sort((a, b) => b.createdAt - a.createdAt);
+      if (!items.length) {
+        list.innerHTML = `<div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+          <p>هنوز مشارکتی ثبت نکرده‌اید.<br/>از صفحه پروژه، دکمه سبز را بزنید.</p>
+        </div>`;
+        return;
+      }
+      list.innerHTML = items.map(c => {
+        const proj = state.projects.find(p => p.id === c.projectId);
+        const cat = CATEGORIES.find(x => x.id === c.category);
+        return `
+          <div class="card">
+            <div class="contrib-item" style="border:none;padding:0">
+              <div class="row">
+                <span class="title">${cat?.label || c.category}</span>
+                <span class="status-badge status-${c.status}">${statusLabel(c.status)}</span>
+              </div>
+              <p style="font-size:0.85rem;color:var(--text-muted)">${c.description}</p>
+              <div class="row" style="font-size:0.75rem;color:var(--text-muted)">
+                <span>${proj?.title || ''}</span>
+                <span>${new Date(c.createdAt).toLocaleDateString('fa-IR')}</span>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ---------- پنل مدیریت ----------
+    function renderAdmin() {
+      // آمار
+      const total = state.contributions.length;
+      const pending = state.contributions.filter(c => c.status === 'pending').length;
+      const approved = state.contributions.filter(c => c.status === 'approved').length;
+      const rejected = state.contributions.filter(c => c.status === 'rejected').length;
+      document.getElementById('stats-grid').innerHTML = `
+        <div class="stat-card"><div class="num">${total}</div><div class="lbl">کل مشارکت‌ها</div></div>
+        <div class="stat-card"><div class="num">${pending}</div><div class="lbl">در انتظار</div></div>
+        <div class="stat-card"><div class="num">${approved}</div><div class="lbl">تأییدشده</div></div>
+        <div class="stat-card"><div class="num">${rejected}</div><div class="lbl">ردشده</div></div>
+      `;
+
+      // نمودار وضعیت
+      updateAdminCharts();
+
+      // لیست
+      renderAdminList();
+    }
+
+    function updateAdminCharts() {
+      const pending = state.contributions.filter(c => c.status === 'pending').length;
+      const approved = state.contributions.filter(c => c.status === 'approved').length;
+      const rejected = state.contributions.filter(c => c.status === 'rejected').length;
+
+      // دونات وضعیت
+      const ctx1 = document.getElementById('chart-status');
+      if (charts.status) charts.status.destroy();
+      charts.status = new Chart(ctx1, {
+        type: 'doughnut',
+        data: {
+          labels: ['در انتظار', 'تأییدشده', 'ردشده'],
+          datasets: [{ data: [pending, approved, rejected], backgroundColor: ['#d4a017', '#4a8c5c', '#c45c4a'], borderWidth: 0 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { family: 'Vazirmatn', size: 11 } } } } }
+      });
+
+      // میله‌ای دسته‌بندی
+      const catCounts = {};
+      CATEGORIES.forEach(c => catCounts[c.id] = 0);
+      state.contributions.forEach(c => { if (catCounts[c.category] !== undefined) catCounts[c.category]++; });
+      const ctx2 = document.getElementById('chart-category');
+      if (charts.category) charts.category.destroy();
+      charts.category = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels: CATEGORIES.map(c => c.label),
+          datasets: [{ label: 'تعداد', data: CATEGORIES.map(c => catCounts[c.id]), backgroundColor: '#5a7d4a', borderRadius: 6 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } }, x: { ticks: { font: { family: 'Vazirmatn', size: 10 } } } }
+        }
+      });
+
+      // روند روزانه
+      const days = [];
+      const counts = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        d.setHours(0, 0, 0, 0);
+        const next = new Date(d);
+        next.setDate(next.getDate() + 1);
+        days.push(d.toLocaleDateString('fa-IR', { month: 'short', day: 'numeric' }));
+        counts.push(state.contributions.filter(c => c.createdAt >= d.getTime() && c.createdAt < next.getTime()).length);
+      }
+      const ctx3 = document.getElementById('chart-trend');
+      if (charts.trend) charts.trend.destroy();
+      charts.trend = new Chart(ctx3, {
+        type: 'line',
+        data: {
+          labels: days,
+          datasets: [{
+            label: 'مشارکت روزانه',
+            data: counts,
+            borderColor: '#4a7c8c',
+            backgroundColor: 'rgba(74,124,140,0.15)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+        }
+      });
+    }
+
+    function filterAdmin(f) {
+      adminFilter = f;
+      document.querySelectorAll('#admin-filters .filter-chip').forEach(c => {
+        c.classList.toggle('active', c.dataset.f === f);
+      });
+      renderAdminList();
+    }
+
+    function renderAdminList() {
+      let items = [...state.contributions].sort((a, b) => b.createdAt - a.createdAt);
+      if (adminFilter !== 'all') items = items.filter(c => c.status === adminFilter);
+      const list = document.getElementById('admin-contrib-list');
+      if (!items.length) {
+        list.innerHTML = `<div class="empty-state" style="padding:24px"><p>موردی یافت نشد.</p></div>`;
+        return;
+      }
+      list.innerHTML = items.map(c => {
+        const proj = state.projects.find(p => p.id === c.projectId);
+        const cat = CATEGORIES.find(x => x.id === c.category);
+        const canModerate = state.role === 'dehyar' || state.role === 'expert';
+        return `
+          <div class="contrib-item">
+            <div class="row">
+              <span class="title">${cat?.label || c.category} · ${c.authorName}</span>
+              <span class="status-badge status-${c.status}">${statusLabel(c.status)}</span>
+            </div>
+            <p style="font-size:0.85rem;color:var(--text-muted)">${c.description}</p>
+            <div class="row" style="font-size:0.75rem;color:var(--text-muted)">
+              <span>${proj?.title || ''}</span>
+              <span>اولویت: ${'★'.repeat(c.priority)}</span>
+            </div>
+            ${canModerate && c.status === 'pending' ? `
+              <div class="action-btns">
+                <button class="btn btn-primary" onclick="moderate('${c.id}','approved')">تأیید</button>
+                <button class="btn btn-danger" onclick="moderate('${c.id}','rejected')">رد</button>
+              </div>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    function moderate(id, status) {
+      const c = state.contributions.find(x => x.id === id);
+      if (!c) return;
+      c.status = status;
+      saveState();
+      renderAdmin();
+      showToast(status === 'approved' ? 'مشارکت تأیید شد' : 'مشارکت رد شد', 'success');
+    }
+
+    // ---------- خروجی داده ----------
+    function exportData(format) {
+      if (format === 'json') {
+        const blob = new Blob([JSON.stringify({
+          projects: state.projects,
+          contributions: state.contributions,
+          surveys: state.surveys,
+          surveyVotes: state.surveyVotes,
+          exportedAt: new Date().toISOString()
+        }, null, 2)], { type: 'application/json' });
+        downloadBlob(blob, 'rural_pgis_export.json');
+      } else {
+        // CSV
+        const headers = ['id', 'projectId', 'type', 'category', 'priority', 'description', 'status', 'authorName', 'createdAt'];
+        const rows = state.contributions.map(c =>
+          headers.map(h => {
+            let v = c[h];
+            if (h === 'createdAt') v = new Date(v).toISOString();
+            return `"${String(v ?? '').replace(/"/g, '""')}"`;
+          }).join(',')
+        );
+        const csv = '\uFEFF' + headers.join(',') + '\n' + rows.join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        downloadBlob(blob, 'rural_pgis_export.csv');
+      }
+      showToast('فایل دانلود شد', 'success');
+    }
+
+    function downloadBlob(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    // ---------- تنظیمات داده ----------
+    function resetSeedData() {
+      if (!confirm('داده‌های فعلی پاک و داده‌های نمونه جایگزین شوند؟')) return;
+      const seed = createSeedData();
+      state.projects = seed.projects;
+      state.contributions = seed.contributions;
+      state.surveys = seed.surveys;
+      state.surveyVotes = seed.surveyVotes;
+      saveState();
+      showToast('داده‌های نمونه بازنشانی شد', 'success');
+      renderProjects();
+    }
+
+    function clearAllData() {
+      if (!confirm('همه داده‌ها برای همیشه پاک شوند؟')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state.projects = [];
+      state.contributions = [];
+      state.surveys = [];
+      state.surveyVotes = {};
+      showToast('همه داده‌ها پاک شد', 'success');
+      // دوباره seed
+      initData();
+      renderProjects();
+    }
+
+    // ---------- راه‌اندازی ----------
+    document.addEventListener('DOMContentLoaded', () => {
+      initData();
+      // اگر تم تاریک ذخیره شده
+      const guideToggle = document.getElementById('guide-toggle');
+      if (guideToggle) guideToggle.classList.toggle('on', state.showGuide);
+    });
+  </script>
+</body>
+</html>
